@@ -9,7 +9,11 @@ import '../data/services/image_storage_service.dart';
 import 'app_scope.dart';
 import 'common.dart';
 import 'flashcard_image_view.dart';
+import 'formula_text.dart';
+import 'formula_toolbar.dart';
 import 'strings.dart';
+
+enum _EditorField { target, definition, association }
 
 /// Represents a target `Subject > Book > Topic` (and its default `Deck`) where
 /// a flashcard can be created or moved.
@@ -301,6 +305,11 @@ class _FlashcardEditorScreenState extends State<FlashcardEditorScreen> {
       TextEditingController(text: widget.existing?.definitionText ?? '');
   late final _image =
       TextEditingController(text: widget.existing?.imagePath ?? '');
+  final _targetFocus = FocusNode();
+  final _definitionFocus = FocusNode();
+  final _associationFocus = FocusNode();
+  _EditorField _activeField = _EditorField.target;
+  bool _formulaToolbarExpanded = false;
   late ImagePlacement _placement =
       widget.existing?.imagePlacement ?? ImagePlacement.front;
 
@@ -316,7 +325,69 @@ class _FlashcardEditorScreenState extends State<FlashcardEditorScreen> {
   @override
   void initState() {
     super.initState();
-    _image.addListener(_onImageTextChanged);
+    _image.addListener(_onFieldChanged);
+    _target.addListener(_onFieldChanged);
+    _definition.addListener(_onFieldChanged);
+    _association.addListener(_onFieldChanged);
+    _targetFocus.addListener(_onTargetFocus);
+    _definitionFocus.addListener(_onDefinitionFocus);
+    _associationFocus.addListener(_onAssociationFocus);
+  }
+
+  void _onTargetFocus() {
+    if (_targetFocus.hasFocus && _activeField != _EditorField.target) {
+      setState(() => _activeField = _EditorField.target);
+    }
+  }
+
+  void _onDefinitionFocus() {
+    if (_definitionFocus.hasFocus && _activeField != _EditorField.definition) {
+      setState(() => _activeField = _EditorField.definition);
+    }
+  }
+
+  void _onAssociationFocus() {
+    if (_associationFocus.hasFocus &&
+        _activeField != _EditorField.association) {
+      setState(() => _activeField = _EditorField.association);
+    }
+  }
+
+  void _onFieldChanged() {
+    if (mounted) setState(() {});
+  }
+
+  TextEditingController get _activeController => switch (_activeField) {
+        _EditorField.target => _target,
+        _EditorField.definition => _definition,
+        _EditorField.association => _association,
+      };
+
+  FocusNode get _activeFocusNode => switch (_activeField) {
+        _EditorField.target => _targetFocus,
+        _EditorField.definition => _definitionFocus,
+        _EditorField.association => _associationFocus,
+      };
+
+  String get _activeFieldLabel => switch (_activeField) {
+        _EditorField.target => S.fieldTarget,
+        _EditorField.definition => S.fieldDefinition,
+        _EditorField.association => S.fieldAssociation,
+      };
+
+  void _insertFormula(
+    String snippet, {
+    bool isLatex = false,
+    int cursorBackOffset = 0,
+  }) {
+    final controller = _activeController;
+    controller.value = insertFormulaSnippet(
+      controller.value,
+      snippet,
+      isLatex: isLatex,
+      cursorBackOffset: cursorBackOffset,
+    );
+    _activeFocusNode.requestFocus();
   }
 
   @override
@@ -388,13 +459,18 @@ class _FlashcardEditorScreenState extends State<FlashcardEditorScreen> {
     }
   }
 
-  void _onImageTextChanged() {
-    if (mounted) setState(() {});
-  }
-
   @override
   void dispose() {
-    _image.removeListener(_onImageTextChanged);
+    _image.removeListener(_onFieldChanged);
+    _target.removeListener(_onFieldChanged);
+    _definition.removeListener(_onFieldChanged);
+    _association.removeListener(_onFieldChanged);
+    _targetFocus.removeListener(_onTargetFocus);
+    _definitionFocus.removeListener(_onDefinitionFocus);
+    _associationFocus.removeListener(_onAssociationFocus);
+    _targetFocus.dispose();
+    _definitionFocus.dispose();
+    _associationFocus.dispose();
     _target.dispose();
     _association.dispose();
     _definition.dispose();
@@ -893,6 +969,16 @@ class _FlashcardEditorScreenState extends State<FlashcardEditorScreen> {
     return Scaffold(
       appBar: AppBar(
         title: Text(isEdit ? S.editFlashcard : S.addFlashcard),
+        actions: [
+          TextButton.icon(
+            key: const Key('toggle-formula-toolbar'),
+            onPressed: () => setState(
+              () => _formulaToolbarExpanded = !_formulaToolbarExpanded,
+            ),
+            icon: const Icon(Icons.functions_rounded, size: 18),
+            label: Text(S.formulaToolbarToggle),
+          ),
+        ],
       ),
       body: CenteredBody(
         child: Form(
@@ -951,6 +1037,7 @@ class _FlashcardEditorScreenState extends State<FlashcardEditorScreen> {
                     TextFormField(
                       key: const Key('card-target'),
                       controller: _target,
+                      focusNode: _targetFocus,
                       decoration: InputDecoration(
                         labelText: S.fieldTarget,
                         isDense: true,
@@ -964,6 +1051,7 @@ class _FlashcardEditorScreenState extends State<FlashcardEditorScreen> {
                     TextFormField(
                       key: const Key('card-definition'),
                       controller: _definition,
+                      focusNode: _definitionFocus,
                       decoration: InputDecoration(
                         labelText: S.fieldDefinition,
                         isDense: true,
@@ -973,12 +1061,30 @@ class _FlashcardEditorScreenState extends State<FlashcardEditorScreen> {
                           ? S.definitionRequired
                           : null,
                     ),
+                    if (_formulaToolbarExpanded) ...[
+                      const SizedBox(height: 8),
+                      FormulaToolbar(
+                        onInsert: _insertFormula,
+                        activeFieldLabel: _activeFieldLabel,
+                      ),
+                    ],
+                    if (FormulaText.containsLatex(_target.text) ||
+                        FormulaText.containsLatex(_definition.text) ||
+                        FormulaText.containsLatex(_association.text)) ...[
+                      const SizedBox(height: 8),
+                      FormulaLivePreviewCard(
+                        targetText: _target.text,
+                        definitionText: _definition.text,
+                        associationText: _association.text,
+                      ),
+                    ],
                     const SizedBox(height: 8),
                     // 3. Assotsiaciya (Association) — ıqtıyarlı
                     if (_associationExpanded)
                       TextFormField(
                         key: const Key('card-association'),
                         controller: _association,
+                        focusNode: _associationFocus,
                         decoration: InputDecoration(
                           labelText: S.fieldAssociation,
                           isDense: true,

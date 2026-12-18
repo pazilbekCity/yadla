@@ -1,6 +1,7 @@
 import 'package:yadla/data/database/app_database.dart';
 import 'package:yadla/data/models/flashcard.dart';
 import 'package:yadla/data/models/review_and_settings.dart';
+import 'package:yadla/data/repositories/app_settings_repository.dart';
 import 'package:yadla/data/services/preset_catalog_service.dart';
 import 'package:yadla/main.dart';
 import 'package:yadla/ui/app_scope.dart';
@@ -420,8 +421,10 @@ Klass,Tema,Gilt sóz,Anıqlama / Túsinik,Sáne,,Assosaciya
     expect(find.byKey(const Key('promo-banner-card')), findsNothing);
   });
 
-  testWidgets('APK expires 20 days after install and blocks app with admin notice', (tester) async {
-    var fakeNow = DateTime.utc(2026, 11, 1, 10, 0);
+  testWidgets(
+      'Fixed-date checkpoints (2027-01-05, 2027-02-05), skip penalties, and 2027-03-01 hard stop with data preservation',
+      (tester) async {
+    var fakeNow = DateTime.utc(2026, 12, 20, 10, 0);
     final customDb = await AppDatabase.open(
       path: inMemoryDatabasePath,
       factory: databaseFactoryFfiNoIsolate,
@@ -429,42 +432,161 @@ Klass,Tema,Gilt sóz,Anıqlama / Túsinik,Sáne,,Assosaciya
     );
     addTearDown(() async => customDb.close());
 
-    // Day 0: initial install -> not expired
-    expect(await customDb.settings.checkIsApkExpired(), isFalse);
+    // Seed a user-created card to verify preservation across expiration.
+    final subj = await customDb.subjects.create(name: 'Tariyx');
+    final book =
+        await customDb.books.create(subjectId: subj.id, name: '7-klass');
+    final topic =
+        await customDb.topics.create(bookId: book.id, name: '1-tema');
+    final deck = await customDb.decks.getOrCreateDefaultForTopic(topic.id);
+    await customDb.flashcards.create(
+      deckId: deck.id,
+      targetText: 'Nókis',
+      definitionText: 'Qaraqalpaqstan paytaxtı',
+    );
 
-    // Day 19: still active
-    fakeNow = DateTime.utc(2026, 11, 20, 9, 59);
-    expect(await customDb.settings.checkIsApkExpired(), isFalse);
+    // 1. Before 2027-01-05 -> active, no prompt shown
+    final beforeCp1 = await customDb.settings.evaluateApkAccess();
+    expect(beforeCp1.phase, ApkAccessPhase.active);
 
-    // Day 20: expired!
-    fakeNow = DateTime.utc(2026, 11, 21, 10, 0);
-    expect(await customDb.settings.checkIsApkExpired(), isTrue);
+    // Verify skip penalty progression & 5-minute minimum floor
+    expect(ApkAccessState.blockDurationForSkipCount(1),
+        const Duration(seconds: 30));
+    expect(ApkAccessState.sessionLimitForSkipCount(1),
+        const Duration(minutes: 20));
+    expect(ApkAccessState.blockDurationForSkipCount(2),
+        const Duration(seconds: 60));
+    expect(ApkAccessState.sessionLimitForSkipCount(2),
+        const Duration(minutes: 15));
+    expect(ApkAccessState.blockDurationForSkipCount(3),
+        const Duration(seconds: 90));
+    expect(ApkAccessState.sessionLimitForSkipCount(3),
+        const Duration(minutes: 10));
+    expect(ApkAccessState.blockDurationForSkipCount(4),
+        const Duration(seconds: 120));
+    expect(ApkAccessState.sessionLimitForSkipCount(4),
+        const Duration(minutes: 5));
+    expect(ApkAccessState.blockDurationForSkipCount(5),
+        const Duration(seconds: 150));
+    expect(ApkAccessState.sessionLimitForSkipCount(5),
+        const Duration(minutes: 5));
 
-    // Rolling device clock backwards to Day 5 does not bypass expiration
-    fakeNow = DateTime.utc(2026, 11, 6, 10, 0);
-    expect(await customDb.settings.checkIsApkExpired(), isTrue);
-
-    // Launching YadlaApp shows ExpiredVersionScreen and blocks SubjectsScreen
+    // 2. On 2027-01-05 -> Checkpoint 1 prompt appears
+    fakeNow = DateTime.utc(2027, 1, 5, 0, 0);
     await tester.pumpWidget(YadlaApp(openDatabase: () async => customDb));
     await tester.pumpAndSettle();
 
-    expect(find.byKey(const Key('expired-version-screen')), findsOneWidget);
-    expect(
-      find.text(
-        'Eskirgen versiya!\n'
-        'Jańalaw ushın adminge xabarlasıń.\n'
-        'Admin: https://t.me/Xayratdin',
-      ),
-      findsOneWidget,
-    );
-    expect(find.byIcon(Icons.add), findsNothing);
+    expect(find.byKey(const Key('checkpoint-prompt-dialog')), findsOneWidget);
+    expect(find.text(S.checkpointTitle(1)), findsOneWidget);
 
-    // Installing a newer APK release resets the 20-day window while keeping data
-    fakeNow = DateTime.utc(2026, 11, 22, 10, 0);
-    expect(
-      await customDb.settings.checkIsApkExpired(releaseId: 'yadla-1.0.0+2'),
-      isFalse,
+    // Wrong key shows validation error
+    await tester.enterText(
+        find.byKey(const Key('checkpoint-key-field')), 'YDL-000');
+    await tester.tap(find.byKey(const Key('checkpoint-confirm-button')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('checkpoint-key-error')), findsOneWidget);
+
+    // 1st Skip -> 30s blocking countdown notice -> auto-dismiss -> 20m session
+    await tester.tap(find.byKey(const Key('checkpoint-skip-button')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+
+    expect(find.byKey(const Key('checkpoint-skip-notice')), findsOneWidget);
+    expect(find.byKey(const Key('checkpoint-prompt-dialog')), findsNothing);
+    expect(find.text(S.skipNoticeAutoClose(30)), findsOneWidget);
+
+    // Advance 30 seconds tick-by-tick; notice auto-dismisses when hitting 0
+    for (var i = 0; i < 30; i++) {
+      await tester.pump(const Duration(seconds: 1));
+    }
+    await tester.pump();
+    expect(find.byKey(const Key('checkpoint-skip-notice')), findsNothing);
+    expect(find.byKey(const Key('checkpoint-prompt-dialog')), findsNothing);
+    expect(find.text('Tariyx'), findsOneWidget);
+
+    // Advance 20 minutes -> session expires and Checkpoint 1 re-prompts
+    fakeNow = fakeNow.add(const Duration(minutes: 20));
+    await tester.pump(const Duration(minutes: 20));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('checkpoint-prompt-dialog')), findsOneWidget);
+
+    // Enter Checkpoint 1 key (case-insensitive) -> unlocks through 2027-02-04
+    await tester.enterText(
+        find.byKey(const Key('checkpoint-key-field')), 'ydl-7k4');
+    await tester.tap(find.byKey(const Key('checkpoint-confirm-button')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('checkpoint-prompt-dialog')), findsNothing);
+
+    fakeNow = DateTime.utc(2027, 2, 4, 23, 59);
+    expect((await customDb.settings.evaluateApkAccess()).phase,
+        ApkAccessPhase.active);
+
+    // 3. On 2027-02-05 -> Checkpoint 2 required; Key 1 is rejected; Key 2 unlocks
+    fakeNow = DateTime.utc(2027, 2, 5, 0, 0);
+    final cp2State = await customDb.settings.evaluateApkAccess();
+    expect(cp2State.phase, ApkAccessPhase.checkpoint2Required);
+    expect(await customDb.settings.submitCheckpointKey(2, 'YDL-7K4'), isFalse);
+    expect(await customDb.settings.submitCheckpointKey(2, 'YDL-9M2'), isTrue);
+    expect((await customDb.settings.evaluateApkAccess()).phase,
+        ApkAccessPhase.active);
+
+    // 4. On 2027-03-01 -> Hard expiration even when checkpoints unlocked; cards preserved
+    fakeNow = DateTime.utc(2027, 3, 1, 0, 0);
+    expect((await customDb.settings.evaluateApkAccess()).phase,
+        ApkAccessPhase.hardExpired);
+
+    // Rolling device clock backwards does not bypass hard expiration
+    fakeNow = DateTime.utc(2026, 12, 20, 10, 0);
+    expect((await customDb.settings.evaluateApkAccess()).phase,
+        ApkAccessPhase.hardExpired);
+
+    // Brand-new DB (simulating uninstall + reinstall) on 2027-03-01 is still expired
+    final reinstallNow = DateTime.utc(2027, 3, 1, 12, 0);
+    final freshDb = await AppDatabase.open(
+      path: inMemoryDatabasePath,
+      factory: databaseFactoryFfiNoIsolate,
+      clock: () => reinstallNow,
     );
+    addTearDown(() async => freshDb.close());
+    expect((await freshDb.settings.evaluateApkAccess()).phase,
+        ApkAccessPhase.hardExpired);
+
+    // Verify user-created flashcards are still safely preserved in SQLite
+    expect(await customDb.flashcards.listAll(), hasLength(1));
+
+    // UI shows ExpiredVersionScreen with data-preservation note
+    await tester.pumpWidget(
+      YadlaApp(
+        key: const ValueKey('expired-relaunch'),
+        openDatabase: () async => customDb,
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('expired-version-screen')), findsOneWidget);
+    expect(find.byKey(const Key('expired-data-safe-note')), findsOneWidget);
+    expect(find.byIcon(Icons.add), findsNothing);
+  });
+
+  testWidgets(
+      'Network time override catches backdated device clock and blocks app on hard expiration',
+      (tester) async {
+    final backdatedClock = DateTime.utc(2026, 12, 20, 10, 0);
+    final customDb = await AppDatabase.open(
+      path: inMemoryDatabasePath,
+      factory: databaseFactoryFfiNoIsolate,
+      clock: () => backdatedClock,
+    );
+    addTearDown(() async => customDb.close());
+
+    await tester.pumpWidget(
+      YadlaApp(
+        openDatabase: () async => customDb,
+        fetchNetworkTime: () async => DateTime.utc(2027, 3, 2, 12, 0),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('expired-version-screen')), findsOneWidget);
   });
 
   testWidgets('Quick Add card from Home, Subject, and Book screens, Home nav button, and Move card to another topic',

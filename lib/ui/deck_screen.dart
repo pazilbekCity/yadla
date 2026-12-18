@@ -8,6 +8,7 @@ import 'common.dart';
 import 'excel_import_dialog.dart';
 import 'flashcard_editor_screen.dart';
 import 'flashcard_preview_screen.dart';
+import 'formula_text.dart';
 import 'strings.dart';
 import 'study_session_screen.dart';
 
@@ -433,7 +434,7 @@ class _DeckScreenState extends State<DeckScreen> {
                                   child: ListTile(
                                     contentPadding:
                                         const EdgeInsets.fromLTRB(14, 6, 6, 6),
-                                    title: Text(
+                                    title: FormulaText(
                                       c.targetText,
                                       style: const TextStyle(
                                         fontWeight: FontWeight.w700,
@@ -451,7 +452,7 @@ class _DeckScreenState extends State<DeckScreen> {
                                             children: [
                                               if (hasSubtitle) ...[
                                                 const SizedBox(height: 4),
-                                                Text(
+                                                FormulaText(
                                                   subtitle,
                                                   maxLines: 2,
                                                   overflow:

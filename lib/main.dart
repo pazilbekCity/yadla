@@ -2,6 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'data/database/app_database.dart';
+import 'data/repositories/app_settings_repository.dart';
+import 'data/services/network_time_service.dart';
+import 'ui/access_gate_overlay.dart';
 import 'ui/app_scope.dart';
 import 'ui/catalog_screens.dart';
 import 'ui/common.dart';
@@ -11,7 +14,12 @@ import 'ui/theme.dart';
 typedef DatabaseOpener = Future<AppDatabase> Function();
 
 void main() {
-  runApp(YadlaApp(openDatabase: AppDatabase.openDefault));
+  runApp(
+    YadlaApp(
+      openDatabase: AppDatabase.openDefault,
+      fetchNetworkTime: fetchNetworkTimeUtc,
+    ),
+  );
 }
 
 class _AppInitData {
@@ -19,19 +27,24 @@ class _AppInitData {
     this.database,
     this.language,
     this.themeMode,
-    this.isExpired,
+    this.accessState,
   );
 
   final AppDatabase database;
   final AppLanguage language;
   final ThemeMode themeMode;
-  final bool isExpired;
+  final ApkAccessState accessState;
 }
 
 class YadlaApp extends StatefulWidget {
-  const YadlaApp({super.key, required this.openDatabase});
+  const YadlaApp({
+    super.key,
+    required this.openDatabase,
+    this.fetchNetworkTime,
+  });
 
   final DatabaseOpener openDatabase;
+  final NetworkTimeFetcher? fetchNetworkTime;
 
   @override
   State<YadlaApp> createState() => _YadlaAppState();
@@ -40,7 +53,7 @@ class YadlaApp extends StatefulWidget {
 class _YadlaAppState extends State<YadlaApp> with WidgetsBindingObserver {
   late Future<_AppInitData> _initFuture = _initialize();
   AppDatabase? _db;
-  bool _expiredOverride = false;
+  ApkAccessState? _overrideAccessState;
 
   @override
   void initState() {
@@ -58,14 +71,31 @@ class _YadlaAppState extends State<YadlaApp> with WidgetsBindingObserver {
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
       final db = _db;
-      if (db != null && !_expiredOverride) {
-        db.settings.checkIsApkExpired().then((expired) {
-          if (expired && mounted && !_expiredOverride) {
-            setState(() => _expiredOverride = true);
-          }
-        });
+      if (db != null) {
+        _refreshAccessState(db);
+        _syncNetworkTime(db);
       }
     }
+  }
+
+  Future<void> _refreshAccessState(AppDatabase db) async {
+    final updated = await db.settings.evaluateApkAccess();
+    if (!mounted) return;
+    if (_overrideAccessState?.phase != updated.phase ||
+        _overrideAccessState?.skipCount != updated.skipCount) {
+      setState(() => _overrideAccessState = updated);
+    }
+  }
+
+  Future<void> _syncNetworkTime(AppDatabase db) async {
+    final fetcher = widget.fetchNetworkTime;
+    if (fetcher == null) return;
+    final utcTime = await fetcher();
+    if (utcTime == null || !mounted) return;
+    await db.settings.recordObservedTime(utcTime);
+    final updated = await db.settings.evaluateApkAccess();
+    if (!mounted) return;
+    setState(() => _overrideAccessState = updated);
   }
 
   Future<_AppInitData> _initialize() async {
@@ -73,14 +103,17 @@ class _YadlaAppState extends State<YadlaApp> with WidgetsBindingObserver {
     _db = db;
     final storedCode = await db.settings.getInterfaceLanguage();
     final storedTheme = await db.settings.getThemeMode();
-    final isExpired = await db.settings.checkIsApkExpired();
+    final accessState = await db.settings.evaluateApkAccess();
     final lang = AppLanguage.fromCode(storedCode);
     final themeMode = AppScope.themeModeFromCode(storedTheme);
     S.setLanguage(lang);
-    return _AppInitData(db, lang, themeMode, isExpired);
+    // Fire-and-forget network time check so offline users are never blocked.
+    _syncNetworkTime(db);
+    return _AppInitData(db, lang, themeMode, accessState);
   }
 
   void _retry() => setState(() {
+        _overrideAccessState = null;
         _initFuture = _initialize();
       });
 
@@ -91,7 +124,8 @@ class _YadlaAppState extends State<YadlaApp> with WidgetsBindingObserver {
       builder: (context, snapshot) {
         final initData = snapshot.data;
         if (initData != null) {
-          final isExpired = initData.isExpired || _expiredOverride;
+          final activeState = _overrideAccessState ?? initData.accessState;
+          final isHardExpired = activeState.phase == ApkAccessPhase.hardExpired;
           return AppScope(
             database: initData.database,
             initialLanguage: initData.language,
@@ -105,7 +139,24 @@ class _YadlaAppState extends State<YadlaApp> with WidgetsBindingObserver {
                   theme: YadlaTheme.light(),
                   darkTheme: YadlaTheme.dark(),
                   themeMode: activeThemeMode,
-                  home: isExpired
+                  builder: isHardExpired
+                      ? null
+                      : (ctx, child) {
+                          if (child == null) return const SizedBox.shrink();
+                          return AccessGateOverlay(
+                            db: initData.database,
+                            accessState: activeState,
+                            onHardExpired: () =>
+                                _refreshAccessState(initData.database),
+                            onAccessStateChanged: (updated) {
+                              if (mounted) {
+                                setState(() => _overrideAccessState = updated);
+                              }
+                            },
+                            child: child,
+                          );
+                        },
+                  home: isHardExpired
                       ? const ExpiredVersionScreen()
                       : const SubjectsScreen(),
                 );
@@ -193,6 +244,26 @@ class ExpiredVersionScreen extends StatelessWidget {
                         style: theme.textTheme.titleMedium?.copyWith(
                           fontWeight: FontWeight.w700,
                           height: 1.5,
+                        ),
+                      ),
+                      const SizedBox(height: 14),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 14,
+                          vertical: 10,
+                        ),
+                        decoration: BoxDecoration(
+                          color: cs.secondaryContainer.withValues(alpha: 0.45),
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: Text(
+                          S.expiredVersionDataSafeNote,
+                          key: const Key('expired-data-safe-note'),
+                          textAlign: TextAlign.center,
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            height: 1.4,
+                            color: cs.onSecondaryContainer,
+                          ),
                         ),
                       ),
                       const SizedBox(height: 20),

@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../data/models/flashcard.dart';
 import 'common.dart';
 import 'flashcard_image_view.dart';
+import 'formula_text.dart';
 import 'strings.dart';
 
 /// Basic preview of a [Flashcard]: shows the front (target word, association,
@@ -55,7 +56,7 @@ class _FlashcardPreviewScreenState extends State<FlashcardPreviewScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Text(
+                    FormulaText(
                       c.targetText,
                       style: Theme.of(context).textTheme.headlineSmall,
                       textAlign: TextAlign.center,
@@ -87,7 +88,7 @@ class _FlashcardPreviewScreenState extends State<FlashcardPreviewScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      Text(
+                      FormulaText(
                         (def == null || def.isEmpty) ? S.noDefinition : def,
                         style: Theme.of(context).textTheme.bodyLarge,
                         textAlign: TextAlign.center,
@@ -177,7 +178,7 @@ class _FlashcardPreviewScreenState extends State<FlashcardPreviewScreen> {
                       .withValues(alpha: 0.5),
                   child: Padding(
                     padding: const EdgeInsets.all(16),
-                    child: Text(
+                    child: FormulaText(
                       assoc,
                       style: Theme.of(context).textTheme.bodyLarge,
                       textAlign: TextAlign.center,

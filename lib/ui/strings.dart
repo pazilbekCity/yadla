@@ -1086,7 +1086,7 @@ class S {
         ru: 'Объявление',
       );
 
-  // APK 20-day expiration gate
+  // APK expiration & Instagram Highlights checkpoint gate
   static const adminTelegramUrl = 'https://t.me/Xayratdin';
 
   static String get expiredVersionTitle => _pick(
@@ -1096,9 +1096,21 @@ class S {
       );
 
   static String get expiredVersionBody => _pick(
-        kaa: 'Jańalaw ushın adminge xabarlasıń.',
-        uz: 'Yangilash uchun adminga murojaat qiling.',
-        ru: 'Для обновления свяжитесь с администратором.',
+        kaa:
+            '2027-jıl 1-marttan baslap jańa versiya shıǵarıldı. Dawam etiw ushın jańa versiyanı júklep alıw ushın adminge xabarlasıń.',
+        uz:
+            '2027-yil 1-martdan yangi versiya chiqarildi. Davom etish uchun yangi versiyani yuklab olish uchun adminga murojaat qiling.',
+        ru:
+            'С 1 марта 2027 года выпущена новая версия. Чтобы продолжить, свяжитесь с администратором для обновления.',
+      );
+
+  static String get expiredVersionDataSafeNote => _pick(
+        kaa:
+            'Ózińiz jaratqan hám dúzetken barlıq kartalar saqlanıp qaladı — jańa versiyanı ornatıp, sol kartalar menen dawam ete alasız.',
+        uz:
+            'Oʻzingiz yaratgan va tahrirlagan barcha kartochkalar saqlanib qoladi — yangi versiyani oʻrnatib, ular bilan ishlashni davom ettirishingiz mumkin.',
+        ru:
+            'Все созданные и отредактированные вами карточки сохраняются — установив новую версию, вы продолжите работу с ними.',
       );
 
   static String get expiredVersionAdminLine =>
@@ -1117,6 +1129,81 @@ class S {
         kaa: 'Silteme kóshirildi: $adminTelegramUrl',
         uz: 'Havola nusxalandi: $adminTelegramUrl',
         ru: 'Ссылка скопирована: $adminTelegramUrl',
+      );
+
+  static String checkpointTitle(int num) => _pick(
+        kaa: '$num-tekseriw: Gilt kiritiń',
+        uz: '$num-tekshiruv: Kalit kiriting',
+        ru: 'Проверка $num: введите ключ',
+      );
+
+  static String get checkpointInstructions => _pick(
+        kaa:
+            'Qosımshadan sheklewsiz paydalanıw ushın avtordıń Instagram Highlights videosındaǵı giltti kiritiń.',
+        uz:
+            'Ilovadan cheklovsiz foydalanish uchun muallifning Instagram Highlights videosidagi kalitni kiriting.',
+        ru:
+            'Чтобы пользоваться приложением без ограничений, введите ключ из видео Instagram Highlights автора.',
+      );
+
+  static String get checkpointKeyLabel => _pick(
+        kaa: 'Aktivaciya gilti',
+        uz: 'Aktivatsiya kaliti',
+        ru: 'Ключ активации',
+      );
+
+  static String get checkpointKeyHint => 'YDL-XXX';
+
+  static String get checkpointKeyInvalid => _pick(
+        kaa: 'Gilt qáte! Instagram Highlights videosınan durıs giltti kiritiń.',
+        uz: 'Kalit xato! Instagram Highlights videosidan toʻgʻri kalitni kiriting.',
+        ru: 'Неверный ключ! Введите правильный ключ из видео Instagram Highlights.',
+      );
+
+  static String get checkpointConfirm => _pick(
+        kaa: 'Tastıyıqlaw',
+        uz: 'Tasdiqlash',
+        ru: 'Подтвердить',
+      );
+
+  static String get checkpointSkip => _pick(
+        kaa: 'Ótkerip jiberiw',
+        uz: 'Oʻtkazib yuborish',
+        ru: 'Пропустить',
+      );
+
+  static String checkpointSkipPenaltyHint(int blockSec, int sessionMin) =>
+      _pick(
+        kaa: '$blockSec sek kútiw • $sessionMin min islew',
+        uz: '$blockSec soniya kutish • $sessionMin daqiqa ishlash',
+        ru: 'Ожидание $blockSec сек • работа $sessionMin мин',
+      );
+
+  static String get checkpointUnlockedSuccess => _pick(
+        kaa: 'Gilt tastıyıqlandı! Qosımsha tolıq ashıldı.',
+        uz: 'Kalit tasdiqlandi! Ilova toʻliq ochildi.',
+        ru: 'Ключ подтверждён! Приложение полностью разблокировано.',
+      );
+
+  static String get skipNoticeTitle => _pick(
+        kaa: 'Gilt kiritilmedi',
+        uz: 'Kalit kiritilmadi',
+        ru: 'Ключ не введён',
+      );
+
+  static String skipNoticeBody(int sessionMin) => _pick(
+        kaa:
+            'Tolıq paydalanıw ushın giltti Instagram Highlights videosınan alıp kiritiń.\nBul ret qosımsha menen islew waqtı: $sessionMin minut.',
+        uz:
+            'Toʻliq foydalanish uchun kalitni Instagram Highlights videosidan olib kiriting.\nBu safar ilovadan foydalanish vaqti: $sessionMin daqiqa.',
+        ru:
+            'Для полного доступа возьмите ключ из видео Instagram Highlights.\nВ этот раз время работы с приложением: $sessionMin минут.',
+      );
+
+  static String skipNoticeAutoClose(int secondsLeft) => _pick(
+        kaa: 'Bul xabar $secondsLeft sekundtan soń ózi óship ketedi...',
+        uz: 'Ushbu xabar $secondsLeft soniyadan soʻng oʻchadi...',
+        ru: 'Это сообщение закроется через $secondsLeft сек...',
       );
 
   // Quick Add Card, Home navigation, and Move Card to Topic
@@ -1233,5 +1320,38 @@ class S {
         kaa: 'Temalar tabılmadı',
         uz: 'Mavzular topilmadi',
         ru: 'Темы не найдены',
+      );
+
+  // Hybrid Formula Input (Unicode & LaTeX)
+  static String get formulaToolbarToggle => _pick(
+        kaa: 'Formula / Belgiler',
+        uz: 'Formula / Belgilar',
+        ru: 'Формулы / Символы',
+      );
+
+  static String get formulaTabChemistry => _pick(
+        kaa: 'Ximiya',
+        uz: 'Kimyo',
+        ru: 'Химия',
+      );
+
+  static String get formulaTabMath => _pick(
+        kaa: 'Matematika',
+        uz: 'Matematika',
+        ru: 'Математика',
+      );
+
+  static String get formulaTabLatex => 'LaTeX';
+
+  static String get formulaPreviewTitle => _pick(
+        kaa: 'Formula kórinisi',
+        uz: 'Formula koʻrinishi',
+        ru: 'Предпросмотр формулы',
+      );
+
+  static String formulaInsertInto(String field) => _pick(
+        kaa: 'Kiritiw ornı: $field',
+        uz: 'Kiritish joyi: $field',
+        ru: 'Вставка в: $field',
       );
 }

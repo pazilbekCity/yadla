@@ -12,6 +12,7 @@ import 'app_scope.dart';
 import 'common.dart';
 import 'flashcard_editor_screen.dart';
 import 'flashcard_image_view.dart';
+import 'formula_text.dart';
 import 'strings.dart';
 
 /// Default finite cap on how many times a single card can be re-queued within
@@ -666,7 +667,7 @@ class _StudySessionScreenState extends State<StudySessionScreen> {
                                     ),
                                     const SizedBox(height: 10),
                                   ],
-                                  Text(
+                                  FormulaText(
                                     card.targetText,
                                     key: const Key('study-target-text'),
                                     style: Theme.of(context)
@@ -770,7 +771,7 @@ class _StudySessionScreenState extends State<StudySessionScreen> {
                                     const SizedBox(height: 4),
                                     Padding(
                                       padding: const EdgeInsets.only(right: 6),
-                                      child: Text(
+                                      child: FormulaText(
                                         (def == null || def.isEmpty)
                                             ? S.noDefinition
                                             : def,
@@ -903,7 +904,7 @@ class _StudySessionScreenState extends State<StudySessionScreen> {
                                     .withValues(alpha: 0.5),
                                 child: Padding(
                                   padding: const EdgeInsets.all(16),
-                                  child: Text(
+                                  child: FormulaText(
                                     assoc,
                                     key: const Key('study-association-text'),
                                     style:
